@@ -271,7 +271,11 @@ function cartTotal(){return app.cart.reduce((a,x)=>a+x.qty*x.price,0)}
 let barcodeScanner=null,scannerStarting=false,scanStamp=0,scanBusy=false;
 const BARCODE_FORMATS=()=>{
  const f=Html5QrcodeSupportedFormats;
- return [f.QR_CODE,f.CODE_128,f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.CODE_39,f.CODE_93,f.ITF].filter(x=>x!==undefined);
+ return [
+  f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.UPC_EAN_EXTENSION,
+  f.CODE_128,f.CODE_39,f.CODE_93,f.CODABAR,f.ITF,
+  f.QR_CODE,f.DATA_MATRIX,f.PDF_417,f.AZTEC
+ ].filter(x=>x!==undefined);
 };
 function barcodeScanTarget(mode){
  const product=mode==="product";
@@ -336,10 +340,15 @@ async function openBarcodeCamera(mode="pos"){
   barcodeScanner=instance;
   await instance.start(
    {facingMode:"environment"},
-   {fps:10,disableFlip:false,qrbox:(w,h)=>({
-    width:Math.min(Math.floor(w*.92),400),
-    height:Math.min(Math.floor(h*.70),260)
-   })},
+   {
+    fps:15,
+    disableFlip:false,
+    videoConstraints:{
+     facingMode:{ideal:"environment"},
+     width:{ideal:1920},
+     height:{ideal:1080}
+    }
+   },
    decoded=>{handleReadBarcode(decoded,mode,status).catch(e=>notify("خطأ أثناء قراءة الباركود: "+e.message))},
    ()=>{}
   );
