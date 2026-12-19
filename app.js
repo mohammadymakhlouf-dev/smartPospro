@@ -360,27 +360,72 @@ async function openBarcodeCamera(mode="pos"){
   notify("تعذر تشغيل الكاميرا");
  }finally{scannerStarting=false}
 }
+async function barcodeImageVariants(file){
+ const variants=[file];
+ if(!("createImageBitmap" in window))return variants;
+ let bitmap;
+ try{bitmap=await createImageBitmap(file)}catch(e){return variants}
+ try{
+  const w=bitmap.width,h=bitmap.height;
+  const make=async(rotation,enhance)=>{
+   const swap=Math.abs(rotation)===90;
+   const scale=Math.min(2.5,Math.max(1,1800/Math.max(w,h)));
+   const canvas=document.createElement("canvas");
+   canvas.width=Math.round((swap?h:w)*scale);
+   canvas.height=Math.round((swap?w:h)*scale);
+   const ctx=canvas.getContext("2d",{willReadFrequently:true});
+   ctx.save();
+   if(rotation===90){ctx.translate(canvas.width,0);ctx.rotate(Math.PI/2)}
+   else if(rotation===-90){ctx.translate(0,canvas.height);ctx.rotate(-Math.PI/2)}
+   else if(rotation===180){ctx.translate(canvas.width,canvas.height);ctx.rotate(Math.PI)}
+   ctx.drawImage(bitmap,0,0,swap?canvas.height:canvas.width,swap?canvas.width:canvas.height);
+   ctx.restore();
+   if(enhance){
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height),d=image.data;
+    for(let i=0;i<d.length;i+=4){
+     const y=(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114);
+     const v=Math.max(0,Math.min(255,(y-128)*1.65+128));
+     d[i]=d[i+1]=d[i+2]=v;
+    }
+    ctx.putImageData(image,0,0);
+   }
+   return await new Promise(resolve=>canvas.toBlob(b=>resolve(b?new File([b],"barcode-scan.jpg",{type:"image/jpeg"}):null),"image/jpeg",0.95));
+  };
+  for(const [rotation,enhance] of [[0,true],[90,false],[-90,false],[180,false]]){
+   const blob=await make(rotation,enhance);
+   if(blob)variants.push(blob);
+  }
+ }finally{bitmap.close?.()}
+ return variants;
+}
 async function readBarcodePhoto(mode,input){
  const file=input?.files?.[0];
  if(!file)return;
  if(typeof Html5Qrcode==="undefined")return notify("ملف قارئ الباركود غير متوفر.");
  const {readerId,status,panel}=barcodeScanTarget(mode);
+ let reader=null;
  try{
   await closeBarcodeCamera();
   if(panel)panel.classList.remove("hidden");
-  if(status)status.textContent="جارٍ قراءة الباركود من الصورة...";
-  // مسح صورة ثابتة بديل مفيد على Safari عند تعذر التعرف على الفيديو.
-  const reader=new Html5Qrcode(readerId,{
-   verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:true
-  });
-  try{
-   const value=await reader.scanFile(file,true);
-   await handleReadBarcode(value,mode,status);
-  }finally{try{await reader.clear()}catch(e){}}
+  if(status)status.textContent="جارٍ تجهيز الصورة وتجربة أكثر من طريقة قراءة...";
+  const variants=await barcodeImageVariants(file);
+  reader=new Html5Qrcode(readerId,{verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:false});
+  let lastError=null;
+  for(let i=0;i<variants.length;i++){
+   try{
+    if(status)status.textContent="محاولة قراءة الباركود ("+(i+1)+" من "+variants.length+")...";
+    const value=await reader.scanFile(variants[i],false);
+    await handleReadBarcode(value,mode,status);
+    return;
+   }catch(e){lastError=e}
+  }
+  throw lastError||Error("لم يتم العثور على باركود واضح");
  }catch(e){
-  if(status)status.textContent="تعذرت قراءة الصورة: "+(e?.message||e)+". حاول تصوير الباركود عن قرب وبإضاءة جيدة.";
+  if(status)status.textContent="لم تنجح قراءة الصورة بعد تحسينها وتدويرها. جرّب تقريب الباركود وجعل الخطوط أفقية في الصورة.";
   notify("لم أتمكن من قراءة الرمز من الصورة");
- }finally{input.value=""}
+ }finally{
+  if(reader){try{await reader.clear()}catch(e){}}
+  input.value="";
 }
 function pos(){
  closeBarcodeCamera();
