@@ -335,7 +335,7 @@ async function openBarcodeCamera(mode="pos"){
   // تعطيل الكاشف الأصلي عند دعمه: نعتمد محرك ZXing نفسه على iOS وAndroid.
   // تقييد الصيغ يحسن سرعة قراءة باركود المنتجات على Safari.
   instance=new Html5Qrcode(readerId,{
-   verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:false
+   verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:true
   });
   barcodeScanner=instance;
   await instance.start(
@@ -371,7 +371,7 @@ async function readBarcodePhoto(mode,input){
   if(status)status.textContent="جارٍ قراءة الباركود من الصورة...";
   // مسح صورة ثابتة بديل مفيد على Safari عند تعذر التعرف على الفيديو.
   const reader=new Html5Qrcode(readerId,{
-   verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:false
+   verbose:false,formatsToSupport:BARCODE_FORMATS(),useBarCodeDetectorIfSupported:true
   });
   try{
    const value=await reader.scanFile(file,true);
